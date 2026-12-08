@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('email');
             $table->string('phone')->nullable();
+            $table->string('preferred_contact')->nullable();
             $table->string('country');
             $table->boolean('is_active')->default(true);
             $table->integer('is_verified')->default(0);
