@@ -8,25 +8,43 @@ use Illuminate\Validation\ValidationException;
 use Spatie\QueryBuilder\Filters\FiltersExact;
 
 /**
- * Text, id and enum keys, whose payload shows a NULL column as null: isNull matches it and the
- * negations keep it. A flag the payload renders as false belongs to BooleanIntegerFilter, and a
- * column whose cast renders NULL as a value does not fit this filter's negations.
+ * Text and id keys, whose payload shows a NULL column as null: isNull matches it and the negations
+ * keep it. A flag the payload renders as false belongs to BooleanIntegerFilter.
+ *
+ * An enum key reads the column the way the payload does: a case stands for every stored code the
+ * enum's MAPPING reads as it (its value without a MAPPING), and NULL and every other code read as
+ * the default, or as null without one.
  */
 class StringOperatorFilter extends FiltersExact
 {
     use HasRepeatedFilterKeys;
+
+    private const array ENUM_MEMBERSHIP_OPERATORS = [
+        FilterOperator::EQUALS,
+        FilterOperator::NOT_EQUALS,
+        FilterOperator::IN,
+        FilterOperator::NOT_IN,
+        FilterOperator::IS_NULL,
+        FilterOperator::IS_NOT_NULL,
+    ];
 
     /**
      * @param  list<FilterOperator>  $allowedOperators
      * @param  class-string|null  $enum
      * @param  string|null  $filterName  the key the client sends, which a violation is keyed on; without it the
      *                                   column the filter reads is all a violation can name
+     * @param  \UnitEnum|null  $default  the case the payload shows for NULL and for codes the enum does not map
      */
     public function __construct(
         private readonly array $allowedOperators = [],
         private readonly ?string $enum = null,
         private readonly ?string $filterName = null,
-    ) {}
+        private readonly ?\UnitEnum $default = null,
+    ) {
+        if ($default !== null && ($enum === null || ! $default instanceof $enum)) {
+            throw new \InvalidArgumentException('The default '.$default::class.'::'.$default->name.' is not a case of '.($enum ?? 'the filter, which has no enum').'.');
+        }
+    }
 
     public function __invoke(Builder $query, mixed $value, string $property)
     {
@@ -103,6 +121,12 @@ class StringOperatorFilter extends FiltersExact
 
         if (! $skipValidation && ! in_array($operator, $this->allowedOperators, true)) {
             throw ValidationException::withMessages([$this->violationKey($property) => "Unsupported filter operator: {$operator->value}. Valid operators are ".implode(', ', array_map(fn ($v) => $v->value, $this->allowedOperators))]);
+        }
+
+        if ($this->enum !== null && enum_exists($this->enum) && in_array($operator, self::ENUM_MEMBERSHIP_OPERATORS, true)) {
+            $this->applyEnumMembership($query, $operator, $value['value'] ?? null, $property);
+
+            return;
         }
 
         // IS_NULL and IS_NOT_NULL don't require a value
@@ -252,6 +276,120 @@ class StringOperatorFilter extends FiltersExact
 
     }
 
+    /**
+     * Matches the stored codes of the requested cases, and NULL with every unmapped code when the
+     * requested cases include the one those rows read as. Each branch states NULL explicitly, since
+     * SQL never matches it with IN and NOT IN.
+     */
+    private function applyEnumMembership(Builder $query, FilterOperator $operator, mixed $value, string $property): void
+    {
+        $isNullCheck = in_array($operator, [FilterOperator::IS_NULL, FilterOperator::IS_NOT_NULL], true);
+
+        if ($isNullCheck && $this->isRelationProperty($query, $property)) {
+            [$relation, $column] = $this->splitRelationProperty($property);
+            $constraint = function (Builder $query) use ($column) {
+                $this->relationConstraints[] = $column = $query->qualifyColumn($column);
+                $this->applyEnumMembership($query, FilterOperator::IS_NOT_NULL, null, $column);
+            };
+
+            $operator === FilterOperator::IS_NOT_NULL
+                ? $query->whereHas($relation, $constraint)
+                : $query->whereDoesntHave($relation, $constraint);
+
+            return;
+        }
+
+        $cases = $isNullCheck ? [] : $this->requestedCases($value, $property);
+        $includesUnmapped = $isNullCheck ? $this->default === null : in_array($this->default, $cases, true);
+        $isNegated = in_array($operator, [FilterOperator::NOT_EQUALS, FilterOperator::NOT_IN, FilterOperator::IS_NOT_NULL], true);
+
+        $codes = $includesUnmapped
+            ? array_values(array_diff($this->storedCodes($this->enumClass()::cases()), $this->storedCodes($cases)))
+            : $this->storedCodes($cases);
+        $column = $query->qualifyColumn($property);
+
+        if ($includesUnmapped !== $isNegated) {
+            $query->where(fn (Builder $query) => $query->whereNull($column)->orWhereNotIn($column, $codes));
+        } else {
+            $query->whereIn($column, $codes);
+        }
+    }
+
+    /**
+     * A missing or empty value requests no case, as before the filter read code sets.
+     *
+     * @return list<\UnitEnum>
+     */
+    private function requestedCases(mixed $value, string $property): array
+    {
+        $cases = [];
+
+        foreach ($value === null ? [] : Arr::wrap($value) as $single) {
+            $case = null;
+
+            foreach ($this->enumClass()::cases() as $candidate) {
+                if ((is_string($single) || is_int($single)) && $this->apiValue($candidate) === $single) {
+                    $case = $candidate;
+                    break;
+                }
+            }
+
+            if ($case === null) {
+                throw ValidationException::withMessages([
+                    $this->violationKey($property) => 'Invalid value: '.(is_scalar($single) ? (string) $single : gettype($single)).'. Valid values are: '.implode(', ', array_map($this->apiValue(...), $this->enumClass()::cases())),
+                ]);
+            }
+
+            $cases[] = $case;
+        }
+
+        return $cases;
+    }
+
+    /**
+     * The codes are strings even where MAPPING keys are integers: MySQL compares a text column with
+     * an integer numerically, which reads '' and any non-numeric code as 0.
+     *
+     * @param  list<\UnitEnum>  $cases
+     * @return list<string>
+     */
+    private function storedCodes(array $cases): array
+    {
+        $codes = defined($this->enumClass().'::MAPPING')
+            ? array_keys(array_filter($this->enumClass()::MAPPING, fn (\UnitEnum $case) => in_array($case, $cases, true)))
+            : array_map($this->apiValue(...), $cases);
+
+        return array_map(strval(...), $codes);
+    }
+
+    private function apiValue(\UnitEnum $case): int|string
+    {
+        return $case instanceof \BackedEnum ? $case->value : $case->name;
+    }
+
+    /**
+     * @return class-string<\UnitEnum>
+     */
+    private function enumClass(): string
+    {
+        if ($this->enum === null || ! enum_exists($this->enum)) {
+            throw new \LogicException('The filter reads no enum.');
+        }
+
+        return $this->enum;
+    }
+
+    /**
+     * @return array{string, string} the relation path and the column on its last model
+     */
+    private function splitRelationProperty(string $property): array
+    {
+        $parts = explode('.', $property);
+        $column = array_pop($parts);
+
+        return [implode('.', $parts), $column];
+    }
+
     protected function getInternalValue(string|bool|int|array $value, string $property): string|bool|int|array
     {
         if (is_array($value)) {
@@ -304,6 +442,11 @@ class StringOperatorFilter extends FiltersExact
     public function enum(): ?string
     {
         return $this->enum;
+    }
+
+    public function default(): ?\UnitEnum
+    {
+        return $this->default;
     }
 
     private function violationKey(string $property): string

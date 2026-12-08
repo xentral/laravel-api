@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $email
  * @property string|null $phone
+ * @property string|null $preferred_contact
  * @property string $country
  * @property bool $is_active
  * @property int $is_verified

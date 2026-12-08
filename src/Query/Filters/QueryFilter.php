@@ -67,15 +67,16 @@ class QueryFilter
 
     /**
      * Filter for an enum-backed key. Unlike string(enum:), the key accepts
-     * only the four operators EnumFilter documents — in particular no
-     * isNull, whose empty-string branch would silently match the zero case
-     * on int-backed enum columns.
+     * only the four operators EnumFilter documents.
      *
      * $operators widens that set for a nullable enum column, mirroring the
      * operators argument the EnumFilter attribute already takes on the spec
-     * side. Add isNull/isNotNull only for a string-backed column, where
-     * "null or empty" is the intended reading — on an int-backed one it is
-     * the zero case this helper exists to prevent.
+     * side. isNull then matches NULL and every stored code the enum does
+     * not map: the rows a cast without a default shows as null.
+     *
+     * $default is the case the payload shows for NULL and for codes the
+     * enum does not map, as the column's cast reads them; filtering on it
+     * matches those rows, and isNull matches none.
      *
      * @param  array<int, FilterOperator>  $operators
      */
@@ -84,10 +85,11 @@ class QueryFilter
         string $enum,
         ?string $internalName = null,
         array $operators = FilterOperator::ENUM,
+        ?\UnitEnum $default = null,
     ): AllowedFilter {
         return AllowedFilter::custom(
             $name,
-            new StringOperatorFilter($operators, $enum, $name),
+            new StringOperatorFilter($operators, $enum, $name, $default),
             $internalName,
         );
     }
