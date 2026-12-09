@@ -73,7 +73,7 @@ class NumberOperatorFilter extends FiltersExact
             $operator = FilterOperator::from($value['operator']);
         } catch (\Throwable) {
             throw ValidationException::withMessages([
-                $this->filterName => "Unsupported filter operator: {$value['operator']}. Valid operators are ".implode(', ', array_map(fn ($v) => $v->value, self::ALLOWED_OPERATORS)),
+                $this->filterName => 'Unsupported filter operator: '.(is_scalar($value['operator']) ? (string) $value['operator'] : gettype($value['operator'])).'. Valid operators are '.implode(', ', array_map(fn ($v) => $v->value, self::ALLOWED_OPERATORS)),
             ]);
         }
 

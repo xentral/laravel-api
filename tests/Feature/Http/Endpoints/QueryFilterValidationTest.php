@@ -234,13 +234,14 @@ describe('QueryFilter Endpoint Validation', function () {
 });
 
 describe('A filter operator that is not a string', function () {
-    it('is a validation error in the flat form, whatever the key filters by', function (string $endpoint, string $key) {
+    it('is a validation error on the filter key in the flat form, whatever the key filters by', function (string $endpoint, string $key) {
         $response = $this->getJson("/api/v1/{$endpoint}?".http_build_query([
             'filter' => [['key' => $key, 'op' => ['equals'], 'value' => '1']],
         ]));
 
         $response->assertUnprocessable();
-        expect($response->json('errors'))->toBe(['filter' => ['Invalid filter format.']]);
+        expect(array_keys($response->json('errors')))->toBe([$key])
+            ->and($response->json("errors.{$key}.0"))->toContain('operator: array.');
     })->with([
         'identifier' => ['customers', 'id'],
         'string' => ['customers', 'name'],
@@ -250,7 +251,7 @@ describe('A filter operator that is not a string', function () {
         'date' => ['invoices', 'issued_at'],
     ]);
 
-    it('is the same validation error in the group form', function () {
+    it('is a validation error in the group form too', function () {
         $response = $this->getJson('/api/v1/invoices?'.http_build_query([
             'filter' => ['op' => 'and', 'conditions' => [['key' => 'status', 'op' => ['equals'], 'value' => 'paid']]],
         ]));

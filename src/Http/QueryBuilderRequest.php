@@ -30,10 +30,6 @@ class QueryBuilderRequest extends \Spatie\QueryBuilder\QueryBuilderRequest
             $filters = collect();
 
             foreach ($this->rawFilterParts() as $filter) {
-                if (! $this->isFilterCondition($filter)) {
-                    throw ValidationException::withMessages(['filter' => 'Invalid filter format.']);
-                }
-
                 $this->mergeFilterValue($filters, $filter['key'], [
                     'operator' => $filter['op'],
                     'value' => $this->getFilterValue($filter['value'] ?? null),
@@ -161,7 +157,9 @@ class QueryBuilderRequest extends \Spatie\QueryBuilder\QueryBuilderRequest
                 continue;
             }
 
-            if (! $this->isFilterCondition($condition)) {
+            if (! is_array($condition)
+                || ! isset($condition['key']) || ! is_string($condition['key'])
+                || ! isset($condition['op']) || ! is_string($condition['op'])) {
                 throw ValidationException::withMessages(['filter' => 'Invalid filter format.']);
             }
 
@@ -226,19 +224,6 @@ class QueryBuilderRequest extends \Spatie\QueryBuilder\QueryBuilderRequest
      * @param  Collection<string, mixed>  $filters
      * @param  array{operator: string, value: mixed}  $filterValue
      */
-    /**
-     * A filter triple names its key and operator as strings, in the flat form as in a group. The
-     * filters build their messages from the operator, so any other type has to stop here.
-     *
-     * @phpstan-assert-if-true array{key: string, op: string, value?: mixed} $condition
-     */
-    private function isFilterCondition(mixed $condition): bool
-    {
-        return is_array($condition)
-            && isset($condition['key']) && is_string($condition['key'])
-            && isset($condition['op']) && is_string($condition['op']);
-    }
-
     private function mergeFilterValue(Collection $filters, string $key, array $filterValue): void
     {
         if (! $filters->has($key)) {

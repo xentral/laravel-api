@@ -116,7 +116,7 @@ class StringOperatorFilter extends FiltersExact
         try {
             $operator = FilterOperator::from($value['operator']);
         } catch (\Throwable) {
-            throw ValidationException::withMessages([$this->violationKey($property) => "Unsupported filter operator: {$value['operator']}. Valid operators are ".implode(', ', array_map(fn ($v) => $v->value, $this->allowedOperators))]);
+            throw ValidationException::withMessages([$this->violationKey($property) => 'Unsupported filter operator: '.(is_scalar($value['operator']) ? (string) $value['operator'] : gettype($value['operator'])).'. Valid operators are '.implode(', ', array_map(fn ($v) => $v->value, $this->allowedOperators))]);
         }
 
         if (! $skipValidation && ! in_array($operator, $this->allowedOperators, true)) {

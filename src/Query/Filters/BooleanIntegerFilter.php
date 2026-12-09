@@ -41,7 +41,7 @@ class BooleanIntegerFilter extends FiltersExact
         $matchesTruthy = match ($operator) {
             'equals' => $isTruthy,
             'notEquals' => ! $isTruthy,
-            default => throw ValidationException::withMessages([$this->filterName => "Unsupported operator: {$operator}. Use 'equals' or 'notEquals'."]),
+            default => throw ValidationException::withMessages([$this->filterName => 'Unsupported operator: '.(is_scalar($operator) ? (string) $operator : gettype($operator)).". Use 'equals' or 'notEquals'."]),
         };
 
         $column = $query->qualifyColumn($property);
