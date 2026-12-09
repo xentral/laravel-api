@@ -205,6 +205,21 @@ it('rejects a condition without an operator', function () {
     filterRequest(['op' => 'or', 'conditions' => [['key' => 'id', 'value' => '1']]])->filterGroup();
 })->throws(ValidationException::class, 'Invalid filter format.');
 
+it('refuses an operator that is no non-empty string on the condition key before any filter is known', function (array $filter) {
+    try {
+        filterRequest($filter)->filters();
+    } catch (ValidationException $exception) {
+        expect($exception->errors())->toBe(['status' => ['Unsupported filter operator: array. The operator must be a non-empty string.']]);
+
+        return;
+    }
+
+    $this->fail('The request passed an operator list on to the filters.');
+})->with([
+    'flat' => [[['key' => 'status', 'op' => ['equals'], 'value' => 'paid']]],
+    'group' => [['op' => 'and', 'conditions' => [['key' => 'status', 'op' => ['equals'], 'value' => 'paid']]]],
+]);
+
 it('rejects unknown keys on the group object', function () {
     filterRequest(['op' => 'or', 'conditions' => [['key' => 'id', 'op' => 'equals', 'value' => '1']], 'foo' => 'bar'])->filterGroup();
 })->throws(ValidationException::class, 'Invalid filter format.');

@@ -3,7 +3,6 @@ namespace Xentral\LaravelApi\Query\Filters;
 
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Validation\ValidationException;
 use Spatie\QueryBuilder\Filters\Filter;
 
 /**
@@ -25,6 +24,7 @@ use Spatie\QueryBuilder\Filters\Filter;
 class IdCallbackFilter implements Filter
 {
     use HasRepeatedFilterKeys;
+    use ResolvesFilterOperator;
 
     private const array SUPPORTED_OPERATORS = FilterOperator::MEMBERSHIP;
 
@@ -47,7 +47,7 @@ class IdCallbackFilter implements Filter
         }
 
         $violationKey = $this->filterName ?? $property;
-        $operator = $this->toOperator($value['operator'] ?? 'equals', $violationKey);
+        $operator = $this->resolveOperator($value['operator'] ?? null, self::SUPPORTED_OPERATORS, $violationKey);
         $ids = FilterValue::toIds($value['value'] ?? null, $violationKey);
 
         if ($operator === FilterOperator::NOT_EQUALS || $operator === FilterOperator::NOT_IN) {
@@ -77,24 +77,6 @@ class IdCallbackFilter implements Filter
         $query->where(function (Builder $query) use ($ids): void {
             ($this->apply)($query, $ids);
         });
-    }
-
-    private function toOperator(mixed $operator, string $property): FilterOperator
-    {
-        $parsed = is_string($operator) ? FilterOperator::tryFrom($operator) : null;
-
-        if ($parsed === null || ! in_array($parsed, self::SUPPORTED_OPERATORS, true)) {
-            throw ValidationException::withMessages([
-                $property => "Unsupported operator: {$this->printableOperator($operator)}. Use 'equals', 'notEquals', 'in' or 'notIn'.",
-            ]);
-        }
-
-        return $parsed;
-    }
-
-    private function printableOperator(mixed $operator): string
-    {
-        return is_scalar($operator) ? (string) $operator : gettype($operator);
     }
 
     public function allowedOperators(): array

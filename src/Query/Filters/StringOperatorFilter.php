@@ -18,6 +18,7 @@ use Spatie\QueryBuilder\Filters\FiltersExact;
 class StringOperatorFilter extends FiltersExact
 {
     use HasRepeatedFilterKeys;
+    use ResolvesFilterOperator;
 
     private const array ENUM_MEMBERSHIP_OPERATORS = [
         FilterOperator::EQUALS,
@@ -113,15 +114,11 @@ class StringOperatorFilter extends FiltersExact
 
     private function applyFilter(Builder $query, array $value, string $property, bool $skipValidation = false): void
     {
-        try {
-            $operator = FilterOperator::from($value['operator']);
-        } catch (\Throwable) {
-            throw ValidationException::withMessages([$this->violationKey($property) => "Unsupported filter operator: {$value['operator']}. Valid operators are ".implode(', ', array_map(fn ($v) => $v->value, $this->allowedOperators))]);
-        }
-
-        if (! $skipValidation && ! in_array($operator, $this->allowedOperators, true)) {
-            throw ValidationException::withMessages([$this->violationKey($property) => "Unsupported filter operator: {$operator->value}. Valid operators are ".implode(', ', array_map(fn ($v) => $v->value, $this->allowedOperators))]);
-        }
+        $operator = $this->resolveOperator(
+            $value['operator'] ?? null,
+            $skipValidation ? FilterOperator::cases() : $this->allowedOperators,
+            $this->violationKey($property),
+        );
 
         if ($this->enum !== null && enum_exists($this->enum) && in_array($operator, self::ENUM_MEMBERSHIP_OPERATORS, true)) {
             $this->applyEnumMembership($query, $operator, $value['value'] ?? null, $property);

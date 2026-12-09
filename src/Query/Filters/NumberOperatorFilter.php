@@ -9,6 +9,8 @@ use Spatie\QueryBuilder\Filters\FiltersExact;
 
 class NumberOperatorFilter extends FiltersExact
 {
+    use ResolvesFilterOperator;
+
     private const array ALLOWED_OPERATORS = FilterOperator::COMPARABLE;
 
     public function __construct(private readonly string $filterName) {}
@@ -69,19 +71,11 @@ class NumberOperatorFilter extends FiltersExact
 
     private function applyFilter(Builder $query, array $value, string $property, bool $skipValidation = false): void
     {
-        try {
-            $operator = FilterOperator::from($value['operator']);
-        } catch (\Throwable) {
-            throw ValidationException::withMessages([
-                $this->filterName => "Unsupported filter operator: {$value['operator']}. Valid operators are ".implode(', ', array_map(fn ($v) => $v->value, self::ALLOWED_OPERATORS)),
-            ]);
-        }
-
-        if (! $skipValidation && ! in_array($operator, self::ALLOWED_OPERATORS, true)) {
-            throw ValidationException::withMessages([
-                $this->filterName => "Unsupported filter operator: {$operator->value}. Valid operators are ".implode(', ', array_map(fn ($v) => $v->value, self::ALLOWED_OPERATORS)),
-            ]);
-        }
+        $operator = $this->resolveOperator(
+            $value['operator'] ?? null,
+            $skipValidation ? FilterOperator::cases() : self::ALLOWED_OPERATORS,
+            $this->filterName,
+        );
 
         if (empty($value) && ! in_array($operator, [FilterOperator::IS_NULL, FilterOperator::IS_NOT_NULL])) {
             return;
