@@ -257,12 +257,28 @@ describe('An operator the key does not support', function () {
         'an unknown operator' => ['filter[0][op]=bogus', 'bogus'],
     ]);
 
-    it('is a validation error in the group form too', function () {
-        $response = $this->getJson('/api/v1/invoices?'.http_build_query([
-            'filter' => ['op' => 'and', 'conditions' => [['key' => 'status', 'op' => ['equals'], 'value' => 'paid']]],
-        ]));
+    it('is the same violation on the key in a filter group', function (string $endpoint, string $key, mixed $operator, string $printed) {
+        $group = ['op' => 'and', 'conditions' => [['key' => $key, 'op' => $operator, 'value' => '1']]];
+        $response = $this->getJson("/api/v1/{$endpoint}?".http_build_query(['filter' => json_encode($group)]));
 
         $response->assertUnprocessable();
-        expect($response->json('errors'))->toBe(['filter' => ['Invalid filter format.']]);
-    });
+        expect(array_keys($response->json('errors')))->toBe([$key])
+            ->and($response->json('errors')[$key][0])->toStartWith("Unsupported filter operator: {$printed}. Valid operators are ");
+    })->with([
+        'identifier' => ['invoices', 'id'],
+        'string' => ['invoices', 'invoice_number'],
+        'enum' => ['invoices', 'status'],
+        'number' => ['invoices', 'total_amount'],
+        'date' => ['invoices', 'issued_at'],
+        'string through a relation' => ['invoices', 'customer.name'],
+        'boolean through a relation' => ['invoices', 'customer.is_active'],
+        'number through a relation' => ['invoices', 'lineItems.quantity'],
+        'identifier callback' => ['invoices', 'lineItem.id'],
+        'boolean integer' => ['customers', 'is_verified'],
+    ])->with([
+        'a list' => [['equals'], 'array'],
+        'null' => [null, 'NULL'],
+        'a number' => [5, '5'],
+        'an unknown operator' => ['bogus', 'bogus'],
+    ]);
 });

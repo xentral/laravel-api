@@ -157,9 +157,12 @@ class QueryBuilderRequest extends \Spatie\QueryBuilder\QueryBuilderRequest
                 continue;
             }
 
+            // A condition needs a key to reach a filter and an operator to be a condition at all.
+            // Which operator it names is for the key's filter to judge, as in the flat form, so a
+            // wrong one is answered on that key and not as a malformed filter.
             if (! is_array($condition)
                 || ! isset($condition['key']) || ! is_string($condition['key'])
-                || ! isset($condition['op']) || ! is_string($condition['op'])) {
+                || ! array_key_exists('op', $condition)) {
                 throw ValidationException::withMessages(['filter' => 'Invalid filter format.']);
             }
 
