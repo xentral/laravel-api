@@ -24,7 +24,7 @@ trait ResolvesFilterOperator
             throw ValidationException::withMessages([
                 $violationKey => sprintf(
                     'Unsupported filter operator: %s. Valid operators are %s',
-                    is_scalar($operator) ? (string) $operator : gettype($operator),
+                    is_string($operator) ? $operator : get_debug_type($operator),
                     implode(', ', array_map(fn (FilterOperator $allowed) => $allowed->value, $allowedOperators)),
                 ),
             ]);

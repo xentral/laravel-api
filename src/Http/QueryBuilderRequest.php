@@ -30,6 +30,8 @@ class QueryBuilderRequest extends \Spatie\QueryBuilder\QueryBuilderRequest
             $filters = collect();
 
             foreach ($this->rawFilterParts() as $filter) {
+                $this->assertFilterCondition($filter);
+
                 $this->mergeFilterValue($filters, $filter['key'], [
                     'operator' => $filter['op'],
                     'value' => $this->getFilterValue($filter['value'] ?? null),
@@ -157,14 +159,7 @@ class QueryBuilderRequest extends \Spatie\QueryBuilder\QueryBuilderRequest
                 continue;
             }
 
-            // A condition needs a key to reach a filter and an operator to be a condition at all.
-            // Which operator it names is for the key's filter to judge, as in the flat form, so a
-            // wrong one is answered on that key and not as a malformed filter.
-            if (! is_array($condition)
-                || ! isset($condition['key']) || ! is_string($condition['key'])
-                || ! array_key_exists('op', $condition)) {
-                throw ValidationException::withMessages(['filter' => 'Invalid filter format.']);
-            }
+            $this->assertFilterCondition($condition);
 
             $parsedConditions[] = [
                 'key' => $condition['key'],
@@ -218,6 +213,33 @@ class QueryBuilderRequest extends \Spatie\QueryBuilder\QueryBuilderRequest
         }
 
         return $filters;
+    }
+
+    /**
+     * A condition is refused before any filter sees it unless it names a string key and an operator
+     * that is a non-empty string. Without a key it reaches no filter, so it is a malformed filter.
+     * An operator of any other type is refused on the key: filters, the package's and those an
+     * application writes, then only ever compare strings. Whether the key offers the operator is
+     * still for its filter to judge.
+     *
+     * @phpstan-assert array{key: string, op: non-empty-string, value?: mixed} $condition
+     */
+    private function assertFilterCondition(mixed $condition): void
+    {
+        if (! is_array($condition)
+            || ! isset($condition['key']) || ! is_string($condition['key'])
+            || ! array_key_exists('op', $condition)) {
+            throw ValidationException::withMessages(['filter' => 'Invalid filter format.']);
+        }
+
+        $operator = $condition['op'];
+
+        if (! is_string($operator) || $operator === '') {
+            throw ValidationException::withMessages([$condition['key'] => sprintf(
+                'Unsupported filter operator: %s. The operator must be a non-empty string.',
+                $operator === '' ? '""' : get_debug_type($operator),
+            )]);
+        }
     }
 
     /**
