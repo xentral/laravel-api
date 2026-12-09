@@ -197,7 +197,7 @@ describe('IdCallbackFilter validation', function () {
         try {
             lineItemsIdFilter()(Invoice::query(), ['operator' => 'contains', 'value' => [1]], 'lineItem.id');
         } catch (ValidationException $e) {
-            expect($e->errors()['lineItem.id'][0])->toBe("Unsupported operator: contains. Use 'equals', 'notEquals', 'in' or 'notIn'.");
+            expect($e->errors()['lineItem.id'][0])->toBe('Unsupported filter operator: contains. Valid operators are equals, notEquals, in, notIn');
 
             return;
         }

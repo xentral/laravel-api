@@ -10,6 +10,8 @@ use Spatie\QueryBuilder\Filters\FiltersExact;
 
 class DateOperatorFilter extends FiltersExact
 {
+    use ResolvesFilterOperator;
+
     public function __construct(private readonly string $filterName) {}
 
     private const array ALLOWED_OPERATORS = FilterOperator::COMPARABLE;
@@ -212,16 +214,6 @@ class DateOperatorFilter extends FiltersExact
      */
     private function toOperator(mixed $operator): FilterOperator
     {
-        $parsed = is_string($operator) ? FilterOperator::tryFrom($operator) : null;
-
-        if ($parsed === null || ! in_array($parsed, self::ALLOWED_OPERATORS, true)) {
-            $printable = is_scalar($operator) ? (string) $operator : gettype($operator);
-
-            throw ValidationException::withMessages([
-                $this->filterName => "Unsupported filter operator: {$printable}. Valid operators are ".implode(', ', array_map(fn ($v) => $v->value, self::ALLOWED_OPERATORS)),
-            ]);
-        }
-
-        return $parsed;
+        return $this->resolveOperator($operator, self::ALLOWED_OPERATORS, $this->filterName);
     }
 }

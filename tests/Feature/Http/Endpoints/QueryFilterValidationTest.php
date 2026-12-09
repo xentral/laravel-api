@@ -233,22 +233,28 @@ describe('QueryFilter Endpoint Validation', function () {
     });
 });
 
-describe('A filter operator that is not a string', function () {
-    it('is a validation error on the filter key in the flat form, whatever the key filters by', function (string $endpoint, string $key) {
-        $response = $this->getJson("/api/v1/{$endpoint}?".http_build_query([
-            'filter' => [['key' => $key, 'op' => ['equals'], 'value' => '1']],
-        ]));
+describe('An operator the key does not support', function () {
+    it('is a violation on the key with one message, whatever the key filters by', function (string $endpoint, string $key, string $operator, string $printed) {
+        $response = $this->getJson("/api/v1/{$endpoint}?filter[0][key]=".urlencode($key)."&{$operator}&filter[0][value]=1");
 
         $response->assertUnprocessable();
         expect(array_keys($response->json('errors')))->toBe([$key])
-            ->and($response->json("errors.{$key}.0"))->toContain('operator: array.');
+            ->and($response->json('errors')[$key][0])->toStartWith("Unsupported filter operator: {$printed}. Valid operators are ");
     })->with([
-        'identifier' => ['customers', 'id'],
-        'string' => ['customers', 'name'],
-        'boolean integer' => ['customers', 'is_verified'],
+        'identifier' => ['invoices', 'id'],
+        'string' => ['invoices', 'invoice_number'],
         'enum' => ['invoices', 'status'],
         'number' => ['invoices', 'total_amount'],
         'date' => ['invoices', 'issued_at'],
+        'string through a relation' => ['invoices', 'customer.name'],
+        'boolean through a relation' => ['invoices', 'customer.is_active'],
+        'number through a relation' => ['invoices', 'lineItems.quantity'],
+        'identifier callback' => ['invoices', 'lineItem.id'],
+        'boolean integer' => ['customers', 'is_verified'],
+    ])->with([
+        'a list' => ['filter[0][op][]=equals', 'array'],
+        'an empty operator' => ['filter[0][op]=', 'NULL'],
+        'an unknown operator' => ['filter[0][op]=bogus', 'bogus'],
     ]);
 
     it('is a validation error in the group form too', function () {

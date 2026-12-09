@@ -106,7 +106,7 @@ describe('BooleanIntegerFilter value coercion', function () {
         try {
             applyBooleanIntegerFilter(['operator' => 'in', 'value' => true]);
         } catch (ValidationException $e) {
-            expect($e->errors()['is_verified'][0])->toBe("Unsupported operator: in. Use 'equals' or 'notEquals'.");
+            expect($e->errors()['is_verified'][0])->toBe('Unsupported filter operator: in. Valid operators are equals, notEquals');
 
             return;
         }

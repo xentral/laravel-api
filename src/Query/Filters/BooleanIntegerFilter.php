@@ -4,7 +4,6 @@ namespace Xentral\LaravelApi\Query\Filters;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Illuminate\Validation\ValidationException;
 use Spatie\QueryBuilder\Filters\FiltersExact;
 
 /**
@@ -17,6 +16,7 @@ use Spatie\QueryBuilder\Filters\FiltersExact;
 class BooleanIntegerFilter extends FiltersExact
 {
     use HasRepeatedFilterKeys;
+    use ResolvesFilterOperator;
 
     public function __construct(private readonly string $filterName)
     {
@@ -35,14 +35,9 @@ class BooleanIntegerFilter extends FiltersExact
             return;
         }
 
-        $operator = $value['operator'] ?? 'equals';
+        $operator = $this->resolveOperator($value['operator'] ?? null, FilterOperator::BOOLEAN, $this->filterName);
         $isTruthy = FilterValue::toBool($value['value'] ?? null, $this->filterName);
-
-        $matchesTruthy = match ($operator) {
-            'equals' => $isTruthy,
-            'notEquals' => ! $isTruthy,
-            default => throw ValidationException::withMessages([$this->filterName => 'Unsupported operator: '.(is_scalar($operator) ? (string) $operator : gettype($operator)).". Use 'equals' or 'notEquals'."]),
-        };
+        $matchesTruthy = $operator === FilterOperator::EQUALS ? $isTruthy : ! $isTruthy;
 
         $column = $query->qualifyColumn($property);
 
