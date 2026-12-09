@@ -11,7 +11,10 @@ use Illuminate\Validation\ValidationException;
 trait ResolvesFilterOperator
 {
     /**
-     * @param  list<FilterOperator>  $allowedOperators
+     * @template TOperator of FilterOperator
+     *
+     * @param  list<TOperator>  $allowedOperators
+     * @return TOperator
      */
     protected function resolveOperator(mixed $operator, array $allowedOperators, string $violationKey): FilterOperator
     {
